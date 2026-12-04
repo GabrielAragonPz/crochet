@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crochet 3D Studio - Diseñador Interactivo de Tejidos</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #faf8f5;
+            color: #292524;
+            overflow-x: hidden;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        /* Scrollbars personalizados */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f5f5f4;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d6d3d1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a29e;
+        }
+        /* Contenedor del Canvas 3D */
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: radial-gradient(circle at center, #ffffff 0%, #f3efe9 100%);
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            outline: none;
+        }
+        /* Animación suave para notificaciones */
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none">
+
+    <!-- Barra Superior / Header -->
+    <header class="bg-white border-b border-stone-200 px-4 py-2.5 flex items-center justify-between shadow-sm z-20 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
+                <i class="ph-fill ph-yarn text-2xl"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-display font-bold text-lg text-stone-800 tracking-tight">Crochet 3D Studio</h1>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">v2.0</span>
+                </div>
+                <p class="text-xs text-stone-500 hidden sm:block">Modelado paramétrico de amigurumis y tejidos por vuelta</p>
+            </div>
+        </div>
+
+        <!-- Selector rápido de Formas Base -->
+        <div class="hidden lg:flex items-center gap-1.5 bg-stone-100 p-1 rounded-xl border border-stone-200/80">
+            <span class="text-xs font-medium text-stone-500 px-2">Plantillas:</span>
+            <button onclick="loadPreset('sphere')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-stone-800 shadow-sm hover:text-rose-600 flex items-center gap-1.5" data-preset="sphere">
+                <i class="ph-duotone ph-globe-hemisphere-west text-rose-500 text-sm"></i> Esfera Base
+            </button>
+            <button onclick="loadPreset('beanie')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-stone-600 hover:bg-white/60 hover:text-stone-900 flex items-center gap-1.5" data-preset="beanie">
+                <i class="ph-duotone ph-cylinder text-amber-600 text-sm"></i> Gorro / Cilindro
+            </button>
+            <button onclick="loadPreset('cone')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-stone-600 hover:bg-white/60 hover:text-stone-900 flex items-center gap-1.5" data-preset="cone">
+                <i class="ph-duotone ph-triangle text-emerald-600 text-sm"></i> Cono / Gorrito
+            </button>
+            <button onclick="loadPreset('coaster')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-stone-600 hover:bg-white/60 hover:text-stone-900 flex items-center gap-1.5" data-preset="coaster">
+                <i class="ph-duotone ph-disc text-sky-600 text-sm"></i> Posavasos Plano
+            </button>
+            <button onclick="loadPreset('skirt')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-stone-600 hover:bg-white/60 hover:text-stone-900 flex items-center gap-1.5" data-preset="skirt">
+                <i class="ph-duotone ph-dress text-purple-600 text-sm"></i> Falda / Campana
+            </button>
+        </div>
+
+        <!-- Acciones Globales -->
+        <div class="flex items-center gap-2">
+            <button onclick="openExportModal()" class="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition active:scale-95">
+                <i class="ph ph-export text-base"></i>
+                <span class="hidden sm:inline">Exportar Patrón</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Selector Móvil de Plantillas -->
+    <div class="lg:hidden bg-stone-50 border-b border-stone-200 px-3 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+        <span class="text-xs font-semibold text-stone-500 shrink-0">Formas:</span>
+        <button onclick="loadPreset('sphere')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-200 shrink-0">Esfera</button>
+        <button onclick="loadPreset('beanie')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-200 shrink-0">Gorro</button>
+        <button onclick="loadPreset('cone')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-200 shrink-0">Cono</button>
+        <button onclick="loadPreset('coaster')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-200 shrink-0">Posavasos</button>
+        <button onclick="loadPreset('skirt')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-200 shrink-0">Falda</button>
+    </div>
+
+    <!-- Área Principal Dividida -->
+    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+        <!-- PANEL IZQUIERDO: Editor de Vueltas y Puntos -->
+        <aside class="w-full lg:w-[390px] xl:w-[420px] bg-white border-r border-stone-200 flex flex-col h-[48vh] lg:h-full z-10 shrink-0 shadow-sm">
+            
+            <!-- Tabs del Panel Izquierdo -->
+            <div class="flex border-b border-stone-200 px-3 pt-2 bg-stone-50/60 shrink-0">
+                <button id="tab-editor" onclick="switchLeftTab('editor')" class="flex-1 pb-2.5 text-xs font-bold border-b-2 border-rose-500 text-rose-600 flex items-center justify-center gap-1.5 transition">
+                    <i class="ph-bold ph-list-numbers text-sm"></i> Editor de Vueltas
+                </button>
+                <button id="tab-yarn" onclick="switchLeftTab('yarn')" class="flex-1 pb-2.5 text-xs font-semibold border-b-2 border-transparent text-stone-500 hover:text-stone-800 flex items-center justify-center gap-1.5 transition">
+                    <i class="ph-bold ph-palette text-sm"></i> Estambre y Aguja
+                </button>
+            </div>
+
+            <!-- CONTENIDO TAB 1: EDITOR DE VUELTAS -->
+            <div id="panel-editor" class="flex-1 flex flex-col overflow-hidden">
+                
+                <!-- Barra rápida para añadir vuelta con notación estándar -->
+                <div class="p-3 bg-stone-50 border-b border-stone-200 space-y-2 shrink-0">
+                    <div class="flex items-center justify-between">
+                        <label class="text-[11px] font-bold uppercase tracking-wider text-stone-500">Añadir Vuelta (Notación Estándar)</label>
+                        <button onclick="toggleNotationHelp()" class="text-[11px] text-rose-600 hover:underline font-medium flex items-center gap-1">
+                            <i class="ph ph-question"></i> Guía de siglas
+                        </button>
+                    </div>
+
+                    <!-- Ayuda desplegable de siglas -->
+                    <div id="notation-help" class="hidden bg-amber-50 border border-amber-200/80 rounded-xl p-2.5 text-[11px] text-amber-900 space-y-1">
+                        <p class="font-semibold">Puntos soportados:</p>
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                            <span>• <b>MR</b>: Anillo mágico</span>
+                            <span>• <b>cad</b>: Cadena</span>
+                            <span>• <b>pb</b>: Punto bajo</span>
+                            <span>• <b>mpa</b>: Medio punto alto</span>
+                            <span>• <b>pa</b>: Punto alto</span>
+                            <span>• <b>aum</b>: Aumento (2 en 1)</span>
+                            <span>• <b>dism</b>: Disminución (2→1)</span>
+                            <span>• <b>(1 pb, 1 aum) x 6</b></span>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-1.5">
+                        <input id="new-row-input" type="text" placeholder="Ej: (2 pb, 1 aum) x 6" 
+                            class="flex-1 px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15 font-medium text-stone-800"
+                            onkeydown="if(event.key==='Enter') addRowFromInput()">
+                        <button onclick="addRowFromInput()" class="px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1 shrink-0 active:scale-95">
+                            <i class="ph-bold ph-plus"></i> Añadir
+                        </button>
+                    </div>
+
+                    <!-- Botones rápidos de inserción de puntos -->
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                        <button onclick="insertToken('6 pb en MR')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">+ MR (6 pb)</button>
+                        <button onclick="insertToken('pb')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">pb</button>
+                        <button onclick="insertToken('mpa')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">mpa</button>
+                        <button onclick="insertToken('pa')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">pa</button>
+                        <button onclick="insertToken('aum')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">aum</button>
+                        <button onclick="insertToken('dism')" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 rounded-lg transition">dism</button>
+                    </div>
+                </div>
+
+                <!-- Lista de Vueltas Activas -->
+                <div id="rows-list" class="flex-1 overflow-y-auto p-3 space-y-2 select-text">
+                    <!-- Las vueltas se renderizan dinámicamente aquí -->
+                </div>
+
+                <!-- Pie del editor con acciones rápidas -->
+                <div class="p-2.5 border-t border-stone-200 bg-stone-50 flex items-center justify-between text-xs shrink-0">
+                    <button onclick="duplicateLastRow()" class="px-2.5 py-1.5 rounded-lg text-stone-600 hover:bg-stone-200/70 font-medium flex items-center gap-1 transition">
+                        <i class="ph ph-copy"></i> Repetir última
+                    </button>
+                    <button onclick="clearAllRows()" class="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium flex items-center gap-1 transition">
+                        <i class="ph ph-trash"></i> Limpiar todo
+                    </button>
+                </div>
+            </div>
+
+            <!-- CONTENIDO TAB 2: PERSONALIZACIÓN DE ESTAMBRE Y AGUJA -->
+            <div id="panel-yarn" class="hidden flex-1 overflow-y-auto p-4 space-y-5">
+                
+                <!-- Selector de Color -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-bold uppercase tracking-wider text-stone-600">Color Principal del Estambre</label>
+                        <span id="color-hex-label" class="text-xs font-mono text-stone-500 bg-stone-100 px-2 py-0.5 rounded">#F43F5E</span>
+                    </div>
+                    
+                    <!-- Paleta de colores curada -->
+                    <div class="grid grid-cols-7 gap-2" id="yarn-palette">
+                        <!-- Generado por JS -->
+                    </div>
+
+                    <!-- Selector libre -->
+                    <div class="flex items-center gap-3 pt-1">
+                        <input type="color" id="custom-color-picker" value="#f43f5e" onchange="setYarnColor(this.value)" class="w-10 h-10 rounded-xl cursor-pointer border-0 bg-transparent p-0">
+                        <div class="text-xs text-stone-500">
+                            <p class="font-medium text-stone-700">Color personalizado</p>
+                            <p>Haz clic en el cuadro para elegir cualquier tono</p>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-stone-200">
+
+                <!-- Grosor del Hilo / Ganchillo -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-bold uppercase tracking-wider text-stone-600">Grosor del Hilo / Ganchillo</label>
+                        <span id="hook-size-badge" class="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">4.0 mm (Medio)</span>
+                    </div>
+                    
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="setYarnWeight(2.5, '2.5 mm (Fino)', 0.72)" class="weight-btn p-2.5 rounded-xl border border-stone-200 text-left hover:border-rose-400 transition bg-white" data-weight="2.5">
+                            <div class="w-3 h-3 rounded-full bg-stone-400 mb-1.5"></div>
+                            <p class="text-xs font-bold text-stone-800">2.5 mm</p>
+                            <p class="text-[10px] text-stone-500">Hilo fino / Algodón</p>
+                        </button>
+                        <button onclick="setYarnWeight(4.0, '4.0 mm (Medio)', 1.0)" class="weight-btn p-2.5 rounded-xl border-2 border-rose-500 bg-rose-50/40 text-left transition" data-weight="4.0">
+                            <div class="w-4 h-4 rounded-full bg-rose-500 mb-1.5"></div>
+                            <p class="text-xs font-bold text-stone-800">4.0 mm</p>
+                            <p class="text-[10px] text-stone-500">Estambre estándar</p>
+                        </button>
+                        <button onclick="setYarnWeight(6.5, '6.5 mm (Grueso)', 1.38)" class="weight-btn p-2.5 rounded-xl border border-stone-200 text-left hover:border-rose-400 transition bg-white" data-weight="6.5">
+                            <div class="w-5 h-5 rounded-full bg-stone-700 mb-1.5"></div>
+                            <p class="text-xs font-bold text-stone-800">6.5 mm</p>
+                            <p class="text-[10px] text-stone-500">Chenille / Chunky</p>
+                        </button>
+                    </div>
+                </div>
+
+                <hr class="border-stone-200">
+
+                <!-- Opciones Visuales del Modelo 3D -->
+                <div class="space-y-3">
+                    <label class="text-xs font-bold uppercase tracking-wider text-stone-600 block">Visualización 3D</label>
+                    
+                    <label class="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 bg-stone-50/60 cursor-pointer hover:bg-stone-100/70 transition">
+                        <div class="flex items-center gap-2.5">
+                            <i class="ph-duotone ph-intersect-three text-lg text-rose-500"></i>
+                            <div>
+                                <p class="text-xs font-semibold text-stone-800">Resaltar estructura de puntos</p>
+                                <p class="text-[10px] text-stone-500">Muestra relieve detallado de cada lazada</p>
+                            </div>
+                        </div>
+                        <input type="checkbox" id="toggle-fiber-detail" checked onchange="rebuild3DModel()" class="w-4 h-4 accent-rose-500 rounded">
+                    </label>
+
+                    <label class="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 bg-stone-50/60 cursor-pointer hover:bg-stone-100/70 transition">
+                        <div class="flex items-center gap-2.5">
+                            <i class="ph-duotone ph-grid-four text-lg text-amber-600"></i>
+                            <div>
+                                <p class="text-xs font-semibold text-stone-800">Modo Malla / Wireframe</p>
+                                <p class="text-[10px] text-stone-500">Inspeccionar geometría de puntos</p>
+                            </div>
+                        </div>
+                        <input type="checkbox" id="toggle-wireframe" onchange="toggleWireframeMode(this.checked)" class="w-4 h-4 accent-rose-500 rounded">
+                    </label>
+
+                    <label class="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 bg-stone-50/60 cursor-pointer hover:bg-stone-100/70 transition">
+                        <div class="flex items-center gap-2.5">
+                            <i class="ph-duotone ph-gradient text-lg text-sky-600"></i>
+                            <div>
+                                <p class="text-xs font-semibold text-stone-800">Alternar tono por vuelta</p>
+                                <p class="text-[10px] text-stone-500">Facilita contar vueltas visualmente</p>
+                            </div>
+                        </div>
+                        <input type="checkbox" id="toggle-row-stripes" checked onchange="rebuild3DModel()" class="w-4 h-4 accent-rose-500 rounded">
+                    </label>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTRO: LIENZO 3D INTERACTIVO -->
+        <section class="flex-1 relative flex flex-col h-[52vh] lg:h-full overflow-hidden">
+            <div id="canvas-container"></div>
+
+            <!-- Controles flotantes sobre el Canvas 3D (Superior Izquierda) -->
+            <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
+                <div class="bg-white/90 backdrop-blur-md border border-stone-200/80 px-3 py-1.5 rounded-xl shadow-sm flex items-center gap-3 pointer-events-auto">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-xs font-bold text-stone-700" id="hud-total-stitches">0 puntos</span>
+                    </div>
+                    <span class="text-stone-300">|</span>
+                    <div class="text-xs font-medium text-stone-600" id="hud-total-rows">0 vueltas</div>
+                    <span class="text-stone-300 hidden sm:inline">|</span>
+                    <div class="text-xs font-medium text-amber-700 hidden sm:flex items-center gap-1" id="hud-yarn-meters">
+                        <i class="ph-fill ph-yarn"></i> <span>0.0 m</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles de Cámara Flotantes (Superior Derecha) -->
+            <div class="absolute top-3 right-3 flex flex-col gap-1.5">
+                <button onclick="resetCamera()" title="Centrar vista 3D" class="w-9 h-9 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-stone-200 shadow-sm flex items-center justify-center text-stone-700 hover:text-rose-600 transition">
+                    <i class="ph-bold ph- crosshair text-lg"></i>
+                    <i class="ph-bold ph-arrows-in-cardinal text-lg"></i>
+                </button>
+                <button onclick="toggleAutoRotate()" id="btn-autorotate" title="Rotación automática" class="w-9 h-9 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-stone-200 shadow-sm flex items-center justify-center text-stone-700 hover:text-rose-600 transition">
+                    <i class="ph-bold ph-arrows-clockwise text-lg"></i>
+                </button>
+                <button onclick="toggleInstructionsDrawer()" title="Ver instrucciones escritas" class="xl:hidden w-9 h-9 rounded-xl bg-rose-500 text-white shadow-md flex items-center justify-center transition">
+                    <i class="ph-bold ph-article text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Barra Inferior de Progreso / Construcción Paso a Paso -->
+            <div class="absolute bottom-3 left-3 right-3 lg:left-6 lg:right-6 flex justify-center pointer-events-none">
+                <div class="bg-white/95 backdrop-blur-md border border-stone-200/90 px-4 py-2 rounded-2xl shadow-lg flex items-center gap-3 w-full max-w-xl pointer-events-auto">
+                    <span class="text-[11px] font-bold text-stone-600 whitespace-nowrap flex items-center gap-1">
+                        <i class="ph-fill ph-play-circle text-rose-500 text-base"></i> Progreso:
+                    </span>
+                    <input type="range" id="build-slider" min="1" max="10" value="10" oninput="onBuildSliderChange(this.value)" class="flex-1 accent-rose-500 h-1.5 bg-stone-200 rounded-lg cursor-pointer">
+                    <span id="build-slider-label" class="text-xs font-mono font-bold text-rose-600 whitespace-nowrap">Vuelta 10/10</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL DERECHO: Instrucciones Escritas y Métricas -->
+        <aside id="instructions-panel" class="hidden xl:flex w-[340px] bg-white border-l border-stone-200 flex-col h-full shrink-0 z-10">
+            <div class="p-3.5 border-b border-stone-200 bg-stone-50/70 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="ph-duotone ph-scroll text-rose-500 text-lg"></i>
+                    <h2 class="font-display font-bold text-sm text-stone-800">Patrón Escrito</h2>
+                </div>
+                <button onclick="copyPatternToClipboard()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
+                    <i class="ph ph-copy"></i> Copiar
+                </button>
+            </div>
+
+            <!-- Tarjetas de Resumen -->
+            <div class="p-3 grid grid-cols-3 gap-2 border-b border-stone-100 bg-white">
+                <div class="bg-stone-50 p-2 rounded-xl border border-stone-200/60 text-center">
+                    <p class="text-[10px] font-semibold text-stone-400 uppercase">Total Puntos</p>
+                    <p id="stat-stitches" class="font-display font-bold text-sm text-stone-800 mt-0.5">0</p>
+                </div>
+                <div class="bg-stone-50 p-2 rounded-xl border border-stone-200/60 text-center">
+                    <p class="text-[10px] font-semibold text-stone-400 uppercase">Estambre Est.</p>
+                    <p id="stat-meters" class="font-display font-bold text-sm text-amber-600 mt-0.5">0 m</p>
+                </div>
+                <div class="bg-stone-50 p-2 rounded-xl border border-stone-200/60 text-center">
+                    <p class="text-[10px] font-semibold text-stone-400 uppercase">Altura Est.</p>
+                    <p id="stat-height" class="font-display font-bold text-sm text-emerald-600 mt-0.5">0 cm</p>
+                </div>
+            </div>
+
+            <!-- Lista de Instrucciones Formateadas -->
+            <div id="written-instructions" class="flex-1 overflow-y-auto p-3.5 space-y-2 text-xs leading-relaxed text-stone-700 select-text">
+                <!-- Generado dinámicamente -->
+            </div>
+
+            <!-- Leyenda de Puntos en el 3D -->
+            <div class="p-3 border-t border-stone-200 bg-stone-50 text-[11px] text-stone-500 space-y-1.5">
+                <p class="font-bold text-stone-700">Controles 3D:</p>
+                <div class="flex items-center justify-between">
+                    <span>🖱️ Clic izq / Dedo: Rotar</span>
+                    <span>🔍 Rueda / Pellizco: Zoom</span>
+                </div>
+                <p>🖱️ Clic der / 2 dedos: Desplazar vista</p>
+            </div>
+        </aside>
+
+    </main>
+
+    <!-- MODAL DE EXPORTACIÓN Y CAPTURA -->
+    <div id="export-modal" class="hidden fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+            <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50">
+                <div class="flex items-center gap-2">
+                    <i class="ph-fill ph-export text-rose-500 text-xl"></i>
+                    <h3 class="font-display font-bold text-base text-stone-800">Exportar Proyecto de Crochet</h3>
+                </div>
+                <button onclick="closeExportModal()" class="w-8 h-8 rounded-lg hover:bg-stone-200 flex items-center justify-center text-stone-500">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="text-xs font-bold text-stone-600 uppercase block mb-1.5">Vista previa del patrón en texto (.TXT)</label>
+                    <textarea id="export-text-area" rows="8" readonly class="w-full p-3 text-xs font-mono bg-stone-50 border border-stone-200 rounded-xl text-stone-700 focus:outline-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button onclick="downloadPatternTxt()" class="px-3 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i class="ph-bold ph-file-text text-base"></i> Descargar .TXT
+                    </button>
+                    <button onclick="downloadModelJSON()" class="px-3 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i class="ph-bold ph-brackets-curly text-base"></i> Datos 3D (.JSON)
+                    </button>
+                    <button onclick="captureScreenshot()" class="px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i class="ph-bold ph-camera text-base"></i> Captura PNG
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL MÓVIL PARA INSTRUCCIONES -->
+    <div id="mobile-instructions-modal" class="hidden fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[80vh] flex flex-col shadow-2xl">
+            <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between">
+                <h3 class="font-display font-bold text-sm text-stone-800">Instrucciones Escritas del Patrón</h3>
+                <button onclick="toggleInstructionsDrawer()" class="p-1.5 rounded-lg bg-stone-100 text-stone-600"><i class="ph-bold ph-x"></i></button>
+            </div>
+            <div id="mobile-written-instructions" class="p-4 overflow-y-auto space-y-2 text-xs text-stone-700 flex-1"></div>
+            <div class="p-3 border-t border-stone-200 flex justify-end">
+                <button onclick="copyPatternToClipboard()" class="w-full py-2.5 bg-rose-500 text-white rounded-xl text-xs font-bold">Copiar Patrón Completo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR DE NOTIFICACIONES (TOASTS) -->
+    <div id="toast-container" class="fixed bottom-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // ============================================================================
+        // 1. ESTADO GLOBAL DE LA APLICACIÓN
+        // ============================================================================
+        const state = {
+            presetName: 'Esfera Amigurumi Base',
+            yarnColor: '#f43f5e',
+            hookSizeMm: 4.0,
+            hookLabel: '4.0 mm (Medio)',
+            scaleMultiplier: 1.0,
+            maxVisibleRow: 999,
+            autoRotate: false,
+            wireframe: false,
+            rows: [] // Array de objetos: { id, notation, stitches: [], count, heightFactor }
+        };
+
+        const YARN_PALETTE = [
+            '#f43f5e', // Rosa coral
+            '#fb923c', // Naranja cálido
+            '#facc15', // Amarillo sol
+            '#4ade80', // Verde menta
+            '#2dd4bf', // Turquesa
+            '#38bdf8', // Azul cielo
+            '#818cf8', // Lavanda
+            '#c084fc', // Lila
+            '#f472b6', // Rosa pastel
+            '#a8a29e', // Gris piedra
+            '#78350f', // Café chocolate
+            '#fef3c7', // Crema / Crudo
+            '#1e293b', // Azul marino oscuro
+            '#ffffff'  // Blanco puro
+        ];
+
+        // Propiedades físicas y visuales de cada tipo de punto de crochet
+        const STITCH_SPECS = {
+            'MR':   { name: 'Anillo mágico',    height: 0.45, width: 0.85, yarnCm: 3.5, deltaStitches: 0,  colorShift: 0.04 },
+            'cad':  { name: 'Cadena',           height: 0.55, width: 0.85, yarnCm: 2.8, deltaStitches: 0,  colorShift: 0.02 },
+            'pb':   { name: 'Punto bajo',       height: 0.72, width: 1.00, yarnCm: 4.2, deltaStitches: 0,  colorShift: 0.00 },
+            'mpa':  { name: 'Medio punto alto', height: 1.05, width: 1.05, yarnCm: 5.8, deltaStitches: 0,  colorShift: 0.03 },
+            'pa':   { name: 'Punto alto',       height: 1.45, width: 1.10, yarnCm: 7.5, deltaStitches: 0,  colorShift: -0.03 },
+            'aum':  { name: 'Aumento (2 pb)',   height: 0.74, width: 1.90, yarnCm: 8.4, deltaStitches: 1,  colorShift: 0.06 },
+            'dism': { name: 'Disminución',      height: 0.74, width: 0.95, yarnCm: 5.5, deltaStitches: -1, colorShift: -0.07 }
+        };
+
+        // ============================================================================
+        // 2. PARSER DE NOTACIÓN DE CROCHET EN ESPAÑOL
+        // ============================================================================
+        /**
+         * Interpreta cadenas como "(1 pb, 1 aum) x 6", "6 pb en MR", "12 pa", "3 pb, 1 dism"
+         * Devuelve una lista expandida de puntos individuales para construir el modelo 3D.
+         */
+        function parseCrochetNotation(notationText) {
+            let text = notationText.trim();
+            if (!text) return null;
+
+            const isMagicRing = /mr|anillo\s*m[aá]gico/i.test(text);
+            // Limpiar menciones de "en MR" o "en anillo mágico" para procesar los puntos base
+            let cleanText = text.replace(/en\s*(mr|anillo\s*m[aá]gico)/gi, '').trim();
+
+            // Expandir grupos entre paréntesis: (algo) x N  o  (algo) * N
+            const groupRegex = /\(([^)]+)\)\s*[xX\*]\s*(\d+)/g;
+            cleanText = cleanText.replace(groupRegex, (_, inner, multStr) => {
+                const mult = Math.min(Math.max(parseInt(multStr, 10) || 1, 1), 60);
+                return Array(mult).fill(inner.trim()).join(', ');
+            });
+
+            // Dividir por comas o signos '+'
+            const parts = cleanText.split(/[,+]+/).map(p => p.trim()).filter(Boolean);
+            const expandedStitches = [];
+
+            for (const part of parts) {
+                // Buscar patrón: [cantidad opcional] [tipo de punto]
+                // Ejemplos: "6 pb", "aum", "2 mpa", "1 dism", "12 cad"
+                const match = part.match(/^(\d+)?\s*(mr|cad|pb|mpa|pa|aum|dism)\b/i);
+                if (match) {
+                    const count = Math.min(Math.max(parseInt(match[1], 10) || 1, 1), 120);
+                    const typeRaw = match[2].toLowerCase();
+                    const type = (typeRaw === 'mr') ? 'MR' : typeRaw;
+
+                    for (let i = 0; i < count; i++) {
+                        if (type === 'aum') {
+                            // Un aumento genera 2 puntos físicos en la vuelta actual desde 1 punto anterior
+                            expandedStitches.push({ type: 'aum', subIndex: 0, isIncrease: true });
+                            expandedStitches.push({ type: 'aum', subIndex: 1, isIncrease: true });
+                        } else {
+                            expandedStitches.push({ type: type, isIncrease: false });
+                        }
+                    }
+                } else if (/^(mr)$/i.test(part)) {
+                    // Si solo escribieron MR, asumir 6 pb en anillo mágico
+                    for (let i = 0; i < 6; i++) {
+                        expandedStitches.push({ type: 'pb', isMagicRing: true });
+                    }
+                }
+            }
+
+            // Si no se reconoció ningún punto válido, devolver null
+            if (expandedStitches.length === 0) return null;
+
+            if (isMagicRing) {
+                expandedStitches.forEach(s => s.isMagicRing = true);
+            }
+
+            // Calcular altura promedio de la vuelta según los puntos usados
+            const avgHeight = expandedStitches.reduce((acc, s) => acc + (STITCH_SPECS[s.type]?.height || 0.72), 0) / expandedStitches.length;
+
+            return {
+                notation: text,
+                stitches: expandedStitches,
+                count: expandedStitches.length,
+                isMagicRing,
+                avgHeight
+            };
+        }
+
+        // ============================================================================
+        // 3. PLANTILLAS PREDEFINIDAS (GENERADOR DE FORMAS BASE)
+        // ============================================================================
+        const PRESETS = {
+            sphere: {
+                name: 'Esfera Amigurumi Base',
+                rows: [
+                    '6 pb en MR',
+                    '6 aum',
+                    '(1 pb, 1 aum) x 6',
+                    '(2 pb, 1 aum) x 6',
+                    '(3 pb, 1 aum) x 6',
+                    '30 pb',
+                    '30 pb',
+                    '30 pb',
+                    '(3 pb, 1 dism) x 6',
+                    '(2 pb, 1 dism) x 6',
+                    '(1 pb, 1 dism) x 6',
+                    '6 dism'
+                ]
+            },
+            beanie: {
+                name: 'Gorro / Cilindro Clásico',
+                rows: [
+                    '8 mpa en MR',
+                    '8 aum',
+                    '(1 mpa, 1 aum) x 8',
+                    '(2 mpa, 1 aum) x 8',
+                    '32 mpa',
+                    '32 mpa',
+                    '32 mpa',
+                    '32 mpa',
+                    '32 pb',
+                    '32 pb'
+                ]
+            },
+            cone: {
+                name: 'Cono / Gorrito de Fiesta',
+                rows: [
+                    '6 pb en MR',
+                    '6 pb',
+                    '(1 pb, 1 aum) x 3',
+                    '9 pb',
+                    '(2 pb, 1 aum) x 3',
+                    '12 pb',
+                    '(3 pb, 1 aum) x 3',
+                    '15 pb',
+                    '(4 pb, 1 aum) x 3',
+                    '18 pb',
+                    '(5 pb, 1 aum) x 3',
+                    '21 pb'
+                ]
+            },
+            coaster: {
+                name: 'Posavasos Circular Plano',
+                rows: [
+                    '10 pa en MR',
+                    '10 aum',
+                    '(1 pa, 1 aum) x 10',
+                    '(2 pa, 1 aum) x 10',
+                    '(3 pa, 1 aum) x 10'
+                ]
+            },
+            skirt: {
+                name: 'Falda Acampanada / Vestido',
+                rows: [
+                    '18 cad',
+                    '18 pb',
+                    '18 mpa',
+                    '(2 pa, 1 aum) x 6',
+                    '24 pa',
+                    '(2 pa, 1 aum) x 8',
+                    '32 pa',
+                    '(3 pa, 1 aum) x 8',
+                    '40 pa',
+                    '40 pb'
+                ]
+            }
+        };
+
+        function loadPreset(presetKey) {
+            const preset = PRESETS[presetKey];
+            if (!preset) return;
+
+            state.presetName = preset.name;
+            state.rows = [];
+
+            preset.rows.forEach((notation, idx) => {
+                const parsed = parseCrochetNotation(notation);
+                if (parsed) {
+                    state.rows.push({
+                        id: Date.now() + idx + Math.random(),
+                        ...parsed
+                    });
+                }
+            });
+
+            state.maxVisibleRow = state.rows.length;
+            updatePresetButtonsUI(presetKey);
+            refreshAll();
+            resetCamera();
+            showToast(`Plantilla cargada: ${preset.name}`);
+        }
+
+        function updatePresetButtonsUI(activeKey) {
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                if (btn.dataset.preset === activeKey) {
+                    btn.classList.add('bg-white', 'text-stone-800', 'shadow-sm');
+                    btn.classList.remove('text-stone-600');
+                } else {
+                    btn.classList.remove('bg-white', 'text-stone-800', 'shadow-sm');
+                    btn.classList.add('text-stone-600');
+                }
+            });
+        }
+
+        // ============================================================================
+        // 4. MOTOR 3D CON THREE.JS (GEOMETRÍA TEXTURIZADA DE ESTAMBRE)
+        // ============================================================================
+        let scene, camera, renderer, controls, crochetGroup, gridHelper;
+        let yarnTextureCache = null;
+
+        /**
+         * Genera proceduralmente una textura de fibras trenzadas de estambre
+         * (sin dependencias externas ni URLs de imágenes).
+         */
+        function createYarnProceduralTexture() {
+            if (yarnTextureCache) return yarnTextureCache;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            // Base neutra para multiplicar con el color del material
+            ctx.fillStyle = '#e5e5e5';
+            ctx.fillRect(0, 0, 128, 128);
+
+            // Dibujar hebras diagonales trenzadas
+            for (let i = -128; i < 256; i += 12) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i + 128, 128);
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(i + 6, 0);
+                ctx.lineTo(i + 134, 128);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+                ctx.stroke();
+            }
+
+            // Micro-pelusa / ruido sutil de lana
+            for (let n = 0; n < 600; n++) {
+                const x = Math.random() * 128;
+                const y = Math.random() * 128;
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)';
+                ctx.fillRect(x, y, 1.5, 1.5);
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(3, 2);
+            yarnTextureCache = texture;
+            return texture;
+        }
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            // Escena
+            scene = new THREE.Scene();
+
+            // Cámara
+            const aspect = container.clientWidth / container.clientHeight;
+            camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 1000);
+            camera.position.set(0, 10, 22);
+
+            // Renderizador con preservación de buffer para capturas PNG
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Controles de Órbita (Rotar, Zoom, Mover)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 4;
+            controls.maxDistance = 65;
+            controls.target.set(0, 3, 0);
+
+            // Iluminación de estudio cálida para resaltar el relieve del tejido
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+            scene.add(ambientLight);
+
+            const keyLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+            keyLight.position.set(12, 22, 16);
+            keyLight.castShadow = true;
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
+            fillLight.position.set(-14, 10, -10);
+            scene.add(fillLight);
+
+            const rimLight = new THREE.PointLight(0xffe4e6, 0.4, 50);
+            rimLight.position.set(0, -8, 10);
+            scene.add(rimLight);
+
+            // Rejilla base sutil tipo tapete de corte
+            gridHelper = new THREE.GridHelper(24, 24, 0xd6d3d1, 0xe7e5e4);
+            gridHelper.position.y = -0.5;
+            scene.add(gridHelper);
+
+            // Grupo contenedor del modelo tejido
+            crochetGroup = new THREE.Group();
+            scene.add(crochetGroup);
+
+            // Redimensionamiento responsivo
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container || !camera || !renderer) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        /**
+         * Construye la geometría 3D del tejido punto por punto en espiral/revolución.
+         * Calcula el radio de cada vuelta basándose en la circunferencia de los puntos
+         * y la curvatura natural del tejido (esfera, plano, cilindro o acampanado).
+         */
+        function rebuild3DModel() {
+            if (!crochetGroup) return;
+
+            // Limpiar malla anterior
+            while (crochetGroup.children.length > 0) {
+                const child = crochetGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+                crochetGroup.remove(child);
+            }
+
+            if (state.rows.length === 0) return;
+
+            const yarnTex = createYarnProceduralTexture();
+            const showDetail = document.getElementById('toggle-fiber-detail').checked;
+            const rowStripes = document.getElementById('toggle-row-stripes').checked;
+            const scale = state.scaleMultiplier;
+
+            // Geometrías reutilizables para máximo rendimiento (eslabón en V + lazada superior)
+            // Un punto de crochet real tiene forma de "V" frontal y una cadena horizontal arriba
+            // Nota: Usamos CylinderGeometry + SphereGeometry compatibles con Three.js r128
+            const legGeo = new THREE.CylinderGeometry(0.22 * scale, 0.20 * scale, 0.56 * scale, 8);
+            const capGeo = new THREE.TorusGeometry(0.23 * scale, 0.13 * scale, 6, 12, Math.PI * 1.15);
+
+            const baseColor = new THREE.Color(state.yarnColor);
+
+            // Simulación física de forma por revolución:
+            // Cada punto aporta un ancho de arco 'w'. El radio ideal para N puntos es R = (N * w) / (2 * PI).
+            // La diferencia entre el radio anterior y el actual determina cuánto sube en Y (teorema de Pitágoras: dy^2 + dr^2 = L^2).
+            const stitchArcWidth = 0.68 * scale;
+            let currentY = 0;
+            let prevRadius = 0;
+
+            const visibleRowsCount = Math.min(state.rows.length, state.maxVisibleRow);
+
+            // Calcular centro vertical aproximado para centrar la cámara/modelo
+            let allPointsData = [];
+
+            for (let rIdx = 0; rIdx < visibleRowsCount; rIdx++) {
+                const row = state.rows[rIdx];
+                const nStitches = row.count;
+                const stitchHeight = row.avgHeight * 0.78 * scale;
+
+                // Radio objetivo de esta vuelta según número de puntos
+                let targetRadius = (nStitches * stitchArcWidth) / (2 * Math.PI);
+                if (rIdx === 0 && row.isMagicRing) {
+                    targetRadius = Math.max(0.55 * scale, targetRadius * 0.75);
+                }
+
+                // Suavizado físico de tensión del hilo (el tejido no cambia de radio instantáneamente sin tensión)
+                let radius = (rIdx === 0) ? targetRadius : (prevRadius * 0.25 + targetRadius * 0.75);
+                const dr = radius - prevRadius;
+
+                // Calcular elevación vertical 'dy':
+                // Si el radio crece mucho (ej. posavasos plano: 6 -> 12 -> 18 -> 24), dr ≈ stitchHeight, entonces dy ≈ 0 (se mantiene plano).
+                // Si el radio se mantiene igual (cilindro), dr = 0, entonces dy = stitchHeight (sube verticalmente).
+                // Si el radio disminuye (cerrar esfera), dr < 0, sube cerrándose hacia adentro.
+                let dy = 0;
+                if (rIdx === 0) {
+                    dy = row.isMagicRing ? 0.15 * scale : stitchHeight * 0.5;
+                } else {
+                    const sqDiff = (stitchHeight * stitchHeight) - (dr * dr * 0.72);
+                    dy = sqDiff > 0.04 ? Math.sqrt(sqDiff) : 0.08 * scale;
+                }
+
+                currentY += dy;
+
+                // Inclinación del punto (normal a la superficie curva)
+                const tiltAngle = Math.atan2(dr, dy);
+
+                allPointsData.push({
+                    rIdx,
+                    row,
+                    nStitches,
+                    radius,
+                    prevRadius,
+                    y: currentY,
+                    prevY: currentY - dy,
+                    tiltAngle,
+                    stitchHeight
+                });
+
+                prevRadius = radius;
+            }
+
+            // Construir los eslabones 3D de cada vuelta
+            allPointsData.forEach((rData) => {
+                const { rIdx, row, nStitches, radius, prevRadius, y, prevY, tiltAngle, stitchHeight } = rData;
+
+                // Variación sutil de color por vuelta si está activada para facilitar lectura
+                const rowColor = baseColor.clone();
+                if (rowStripes && rIdx % 2 === 1) {
+                    rowColor.offsetHSL(0, -0.04, -0.055);
+                }
+
+                const rowMaterial = new THREE.MeshStandardMaterial({
+                    color: rowColor,
+                    map: showDetail ? yarnTex : null,
+                    bumpMap: showDetail ? yarnTex : null,
+                    bumpScale: showDetail ? 0.035 : 0,
+                    roughness: 0.82,
+                    metalness: 0.04,
+                    wireframe: state.wireframe
+                });
+
+                // Material acentuado para aumentos y disminuciones
+                const aumMaterial = rowMaterial.clone();
+                aumMaterial.color.offsetHSL(0.015, 0.05, 0.04);
+
+                const dismMaterial = rowMaterial.clone();
+                dismMaterial.color.offsetHSL(-0.02, 0.04, -0.06);
+
+                for (let sIdx = 0; sIdx < nStitches; sIdx++) {
+                    const stitch = row.stitches[sIdx];
+                    // Progreso helicoidal (espiral continua de crochet)
+                    const fraction = sIdx / nStitches;
+                    const theta = fraction * Math.PI * 2 + (rIdx * 0.25);
+
+                    const interpR = prevRadius + (radius - prevRadius) * 0.55;
+                    const interpY = prevY + (y - prevY) * (0.5 + fraction * 0.35);
+
+                    const x = Math.cos(theta) * interpR;
+                    const z = Math.sin(theta) * interpR;
+
+                    const stitchGroup = new THREE.Group();
+                    stitchGroup.position.set(x, interpY, z);
+
+                    // Orientar el punto mirando hacia afuera del centro
+                    stitchGroup.lookAt(x * 2, interpY, z * 2);
+                    // Inclinar según la curvatura de la pared del tejido
+                    stitchGroup.rotateX(-tiltAngle * 0.85);
+
+                    // Escala vertical proporcional a la altura del punto (pb vs mpa vs pa)
+                    const hScale = (STITCH_SPECS[stitch.type]?.height || 0.72) / 0.72;
+                    stitchGroup.scale.set(1, hScale, 1);
+
+                    let matToUse = rowMaterial;
+                    if (stitch.type === 'aum') matToUse = aumMaterial;
+                    if (stitch.type === 'dism') matToUse = dismMaterial;
+
+                    // Patita izquierda de la "V" del punto de crochet
+                    const leftLeg = new THREE.Mesh(legGeo, matToUse);
+                    leftLeg.position.set(-0.11 * scale, 0, 0);
+                    leftLeg.rotation.z = 0.24;
+                    leftLeg.castShadow = true;
+                    leftLeg.receiveShadow = true;
+                    stitchGroup.add(leftLeg);
+
+                    // Patita derecha de la "V"
+                    const rightLeg = new THREE.Mesh(legGeo, matToUse);
+                    rightLeg.position.set(0.11 * scale, 0, 0);
+                    rightLeg.rotation.z = -0.24;
+                    rightLeg.castShadow = true;
+                    rightLeg.receiveShadow = true;
+                    stitchGroup.add(rightLeg);
+
+                    // Lazada superior (espiga horizontal que conecta con la siguiente vuelta)
+                    if (showDetail) {
+                        const topCap = new THREE.Mesh(capGeo, matToUse);
+                        topCap.position.set(0, 0.24 * scale, 0.03 * scale);
+                        topCap.rotation.x = Math.PI / 2.3;
+                        topCap.rotation.z = 0.2;
+                        stitchGroup.add(topCap);
+                    }
+
+                    crochetGroup.add(stitchGroup);
+                }
+            });
+
+            // Ajustar altura de la rejilla y objetivo de cámara suavemente
+            if (allPointsData.length > 0) {
+                const maxH = allPointsData[allPointsData.length - 1].y;
+                controls.target.y = Math.max(1.5, maxH * 0.48);
+            }
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            if (state.autoRotate && crochetGroup) {
+                crochetGroup.rotation.y += 0.008;
+            }
+            if (controls) controls.update();
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
+        }
+
+        // ============================================================================
+        // 5. ACTUALIZACIÓN DE INTERFAZ, MÉTRICAS E INSTRUCCIONES ESCRITAS
+        // ============================================================================
+        function refreshAll() {
+            renderRowsList();
+            renderWrittenInstructions();
+            updateMetricsAndHUD();
+            updateBuildSlider();
+            rebuild3DModel();
+        }
+
+        function renderRowsList() {
+            const container = document.getElementById('rows-list');
+            container.innerHTML = '';
+
+            if (state.rows.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 border-2 border-dashed border-stone-200 rounded-2xl text-stone-400 space-y-2">
+                        <i class="ph-duotone ph-yarn text-4xl text-stone-300"></i>
+                        <p class="text-xs font-semibold text-stone-600">El patrón está vacío</p>
+                        <p class="text-[11px]">Escribe una vuelta arriba (ej. <span class="font-mono text-rose-500">6 pb en MR</span>) o elige una forma base.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            state.rows.forEach((row, index) => {
+                const isHiddenBySlider = (index + 1) > state.maxVisibleRow;
+                const card = document.createElement('div');
+                card.className = `group flex items-center gap-2 p-2.5 rounded-xl border transition ${
+                    isHiddenBySlider 
+                        ? 'bg-stone-50/50 border-stone-200/60 opacity-50' 
+                        : 'bg-white border-stone-200 hover:border-rose-300 shadow-2xs'
+                }`;
+
+                card.innerHTML = `
+                    <div class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 font-display font-bold text-xs flex items-center justify-center shrink-0 border border-rose-100">
+                        V${index + 1}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <input type="text" value="${row.notation}" 
+                            onchange="editRowNotation(${index}, this.value)"
+                            class="w-full text-xs font-semibold text-stone-800 bg-transparent border-b border-transparent focus:border-rose-400 focus:outline-none py-0.5 truncate"
+                            title="Haz clic para editar esta vuelta">
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="text-[10px] font-medium text-stone-400">${row.count} puntos</span>
+                            ${row.isMagicRing ? '<span class="text-[9px] px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded font-semibold">MR</span>' : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                        <button onclick="moveRow(${index}, -1)" ${index === 0 ? 'disabled' : ''} class="p-1 rounded hover:bg-stone-100 text-stone-400 hover:text-stone-700 disabled:opacity-25" title="Subir vuelta">
+                            <i class="ph-bold ph-caret-up text-xs"></i>
+                        </button>
+                        <button onclick="moveRow(${index}, 1)" ${index === state.rows.length - 1 ? 'disabled' : ''} class="p-1 rounded hover:bg-stone-100 text-stone-400 hover:text-stone-700 disabled:opacity-25" title="Bajar vuelta">
+                            <i class="ph-bold ph-caret-down text-xs"></i>
+                        </button>
+                        <button onclick="deleteRow(${index})" class="p-1 rounded hover:bg-rose-50 text-stone-400 hover:text-rose-600" title="Eliminar vuelta">
+                            <i class="ph-bold ph-trash text-xs"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderWrittenInstructions() {
+            const desktopContainer = document.getElementById('written-instructions');
+            const mobileContainer = document.getElementById('mobile-written-instructions');
+
+            if (state.rows.length === 0) {
+                const emptyMsg = `<p class="text-stone-400 italic text-center py-6">Añade vueltas para generar las instrucciones escritas.</p>`;
+                desktopContainer.innerHTML = emptyMsg;
+                mobileContainer.innerHTML = emptyMsg;
+                return;
+            }
+
+            let html = `
+                <div class="pb-2 mb-2 border-b border-stone-100">
+                    <p class="font-bold text-stone-800 text-sm">${state.presetName}</p>
+                    <p class="text-[11px] text-stone-500">Ganchillo recomendado: <b>${state.hookLabel}</b></p>
+                </div>
+            `;
+
+            state.rows.forEach((row, idx) => {
+                const isActive = (idx + 1) <= state.maxVisibleRow;
+                html += `
+                    <div class="p-2 rounded-lg ${isActive ? 'bg-stone-50 border border-stone-200/70' : 'opacity-40'} flex items-baseline justify-between gap-2">
+                        <div>
+                            <span class="font-bold text-rose-600">Vuelta ${idx + 1}:</span>
+                            <span class="text-stone-800 font-medium">${row.notation}</span>
+                        </div>
+                        <span class="font-mono text-[11px] font-bold text-stone-500 shrink-0">(${row.count})</span>
+                    </div>
+                `;
+            });
+
+            desktopContainer.innerHTML = html;
+            mobileContainer.innerHTML = html;
+        }
+
+        function updateMetricsAndHUD() {
+            let totalStitches = 0;
+            let totalYarnCm = 0;
+            let totalHeightCm = 0;
+
+            state.rows.forEach(row => {
+                totalStitches += row.count;
+                row.stitches.forEach(s => {
+                    const spec = STITCH_SPECS[s.type] || STITCH_SPECS['pb'];
+                    totalYarnCm += spec.yarnCm * state.scaleMultiplier;
+                });
+                totalHeightCm += row.avgHeight * 0.65 * state.scaleMultiplier;
+            });
+
+            const meters = (totalYarnCm / 100).toFixed(1);
+            const heightCm = totalHeightCm.toFixed(1);
+
+            document.getElementById('hud-total-stitches').textContent = `${totalStitches} puntos`;
+            document.getElementById('hud-total-rows').textContent = `${state.rows.length} vueltas`;
+            document.getElementById('hud-yarn-meters').innerHTML = `<i class="ph-fill ph-yarn"></i> <span>${meters} m</span>`;
+
+            document.getElementById('stat-stitches').textContent = totalStitches;
+            document.getElementById('stat-meters').textContent = `${meters} m`;
+            document.getElementById('stat-height').textContent = `${heightCm} cm`;
+        }
+
+        function updateBuildSlider() {
+            const slider = document.getElementById('build-slider');
+            const label = document.getElementById('build-slider-label');
+            const total = Math.max(state.rows.length, 1);
+
+            slider.max = total;
+            if (state.maxVisibleRow > total) {
+                state.maxVisibleRow = total;
+            }
+            slider.value = state.maxVisibleRow;
+            label.textContent = state.rows.length === 0 ? 'Vuelta 0/0' : `Vuelta ${state.maxVisibleRow}/${state.rows.length}`;
+        }
+
+        // ============================================================================
+        // 6. ACCIONES DE USUARIO E INTERACCIÓN
+        // ============================================================================
+        function addRowFromInput() {
+            const input = document.getElementById('new-row-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const parsed = parseCrochetNotation(text);
+            if (!parsed) {
+                showToast('Notación no reconocida. Prueba con: "6 pb en MR" o "(1 pb, 1 aum) x 6"', 'error');
+                return;
+            }
+
+            state.rows.push({
+                id: Date.now() + Math.random(),
+                ...parsed
+            });
+            state.maxVisibleRow = state.rows.length;
+            input.value = '';
+            refreshAll();
+
+            // Hacer scroll al final de la lista de vueltas
+            const list = document.getElementById('rows-list');
+            list.scrollTop = list.scrollHeight;
+        }
+
+        function insertToken(token) {
+            const input = document.getElementById('new-row-input');
+            if (token === '6 pb en MR') {
+                input.value = token;
+                addRowFromInput();
+                return;
+            }
+            input.value = input.value ? `${input.value}, 1 ${token}` : `6 ${token}`;
+            input.focus();
+        }
+
+        function editRowNotation(index, newText) {
+            const parsed = parseCrochetNotation(newText);
+            if (!parsed) {
+                showToast('Formato inválido en la vuelta editada', 'error');
+                renderRowsList();
+                return;
+            }
+            state.rows[index] = {
+                ...state.rows[index],
+                ...parsed
+            };
+            refreshAll();
+        }
+
+        function deleteRow(index) {
+            state.rows.splice(index, 1);
+            state.maxVisibleRow = state.rows.length;
+            refreshAll();
+        }
+
+        function moveRow(index, dir) {
+            const newIdx = index + dir;
+            if (newIdx < 0 || newIdx >= state.rows.length) return;
+            const temp = state.rows[index];
+            state.rows[index] = state.rows[newIdx];
+            state.rows[newIdx] = temp;
+            refreshAll();
+        }
+
+        function duplicateLastRow() {
+            if (state.rows.length === 0) return;
+            const last = state.rows[state.rows.length - 1];
+            state.rows.push({
+                ...last,
+                id: Date.now() + Math.random(),
+                stitches: JSON.parse(JSON.stringify(last.stitches))
+            });
+            state.maxVisibleRow = state.rows.length;
+            refreshAll();
+            showToast('Última vuelta duplicada');
+        }
+
+        function clearAllRows() {
+            state.rows = [];
+            state.maxVisibleRow = 0;
+            state.presetName = 'Diseño Personalizado';
+            refreshAll();
+            showToast('Patrón limpiado');
+        }
+
+        function onBuildSliderChange(val) {
+            state.maxVisibleRow = parseInt(val, 10);
+            document.getElementById('build-slider-label').textContent = `Vuelta ${state.maxVisibleRow}/${state.rows.length}`;
+            renderRowsList();
+            renderWrittenInstructions();
+            rebuild3DModel();
+        }
+
+        // Personalización de Estambre
+        function initYarnPaletteUI() {
+            const container = document.getElementById('yarn-palette');
+            YARN_PALETTE.forEach(hex => {
+                const btn = document.createElement('button');
+                btn.className = 'w-8 h-8 rounded-full border-2 border-white shadow-sm hover:scale-110 transition cursor-pointer ring-1 ring-stone-300';
+                btn.style.backgroundColor = hex;
+                btn.title = hex;
+                btn.onclick = () => setYarnColor(hex);
+                container.appendChild(btn);
+            });
+        }
+
+        function setYarnColor(hex) {
+            state.yarnColor = hex;
+            document.getElementById('color-hex-label').textContent = hex.toUpperCase();
+            document.getElementById('custom-color-picker').value = hex;
+            rebuild3DModel();
+        }
+
+        function setYarnWeight(mm, label, scaleMult) {
+            state.hookSizeMm = mm;
+            state.hookLabel = label;
+            state.scaleMultiplier = scaleMult;
+            document.getElementById('hook-size-badge').textContent = label;
+
+            document.querySelectorAll('.weight-btn').forEach(btn => {
+                if (parseFloat(btn.dataset.weight) === mm) {
+                    btn.classList.add('border-2', 'border-rose-500', 'bg-rose-50/40');
+                    btn.classList.remove('border', 'border-stone-200', 'bg-white');
+                } else {
+                    btn.classList.remove('border-2', 'border-rose-500', 'bg-rose-50/40');
+                    btn.classList.add('border', 'border-stone-200', 'bg-white');
+                }
+            });
+
+            updateMetricsAndHUD();
+            renderWrittenInstructions();
+            rebuild3DModel();
+        }
+
+        function toggleWireframeMode(enabled) {
+            state.wireframe = enabled;
+            rebuild3DModel();
+        }
+
+        // Tabs e Interfaz Responsiva
+        function switchLeftTab(tabName) {
+            const isEditor = tabName === 'editor';
+            document.getElementById('panel-editor').classList.toggle('hidden', !isEditor);
+            document.getElementById('panel-yarn').classList.toggle('hidden', isEditor);
+
+            const tabEditor = document.getElementById('tab-editor');
+            const tabYarn = document.getElementById('tab-yarn');
+
+            if (isEditor) {
+                tabEditor.classList.add('border-rose-500', 'text-rose-600', 'font-bold');
+                tabEditor.classList.remove('border-transparent', 'text-stone-500');
+                tabYarn.classList.remove('border-rose-500', 'text-rose-600', 'font-bold');
+                tabYarn.classList.add('border-transparent', 'text-stone-500');
+            } else {
+                tabYarn.classList.add('border-rose-500', 'text-rose-600', 'font-bold');
+                tabYarn.classList.remove('border-transparent', 'text-stone-500');
+                tabEditor.classList.remove('border-rose-500', 'text-rose-600', 'font-bold');
+                tabEditor.classList.add('border-transparent', 'text-stone-500');
+            }
+        }
+
+        function toggleNotationHelp() {
+            document.getElementById('notation-help').classList.toggle('hidden');
+        }
+
+        function toggleInstructionsDrawer() {
+            document.getElementById('mobile-instructions-modal').classList.toggle('hidden');
+        }
+
+        // Controles de Cámara 3D
+        function resetCamera() {
+            if (!camera || !controls) return;
+            camera.position.set(0, 10, 22);
+            controls.target.set(0, 3.5, 0);
+            if (crochetGroup) crochetGroup.rotation.set(0, 0, 0);
+            controls.update();
+        }
+
+        function toggleAutoRotate() {
+            state.autoRotate = !state.autoRotate;
+            const btn = document.getElementById('btn-autorotate');
+            if (state.autoRotate) {
+                btn.classList.add('bg-rose-500', 'text-white', 'border-rose-500');
+                btn.classList.remove('bg-white/90', 'text-stone-700');
+            } else {
+                btn.classList.remove('bg-rose-500', 'text-white', 'border-rose-500');
+                btn.classList.add('bg-white/90', 'text-stone-700');
+            }
+        }
+
+        // ============================================================================
+        // 7. EXPORTACIÓN Y CAPTURAS
+        // ============================================================================
+        function generatePlainTextPattern() {
+            let lines = [
+                `=========================================`,
+                `CROCHET 3D STUDIO - PATRÓN DE TEJIDO`,
+                `=========================================`,
+                `Proyecto: ${state.presetName}`,
+                `Ganchillo / Hilo: ${state.hookLabel}`,
+                `Color sugerido: ${state.yarnColor.toUpperCase()}`,
+                `Total de puntos: ${document.getElementById('stat-stitches').textContent}`,
+                `Estambre estimado: ${document.getElementById('stat-meters').textContent}`,
+                `-----------------------------------------`,
+                `INSTRUCCIONES POR VUELTA:`,
+                ``
+            ];
+
+            state.rows.forEach((row, i) => {
+                lines.push(`Vuelta ${i + 1}: ${row.notation} (${row.count} pts)`);
+            });
+
+            lines.push(``);
+            lines.push(`Generado con Crochet 3D Studio`);
+            return lines.join('\n');
+        }
+
+        function copyPatternToClipboard() {
+            const text = generatePlainTextPattern();
+            const tempArea = document.createElement('textarea');
+            tempArea.value = text;
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempArea);
+            showToast('Patrón copiado al portapapeles');
+        }
+
+        function openExportModal() {
+            document.getElementById('export-text-area').value = generatePlainTextPattern();
+            document.getElementById('export-modal').classList.remove('hidden');
+        }
+
+        function closeExportModal() {
+            document.getElementById('export-modal').classList.add('hidden');
+        }
+
+        function downloadPatternTxt() {
+            const text = generatePlainTextPattern();
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `patron-crochet-${Date.now()}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Archivo .TXT descargado');
+        }
+
+        function downloadModelJSON() {
+            const exportData = {
+                studio: 'Crochet 3D Studio',
+                project: state.presetName,
+                yarn: {
+                    color: state.yarnColor,
+                    hookSizeMm: state.hookSizeMm,
+                    scaleMultiplier: state.scaleMultiplier
+                },
+                rows: state.rows.map((r, idx) => ({
+                    round: idx + 1,
+                    notation: r.notation,
+                    stitchCount: r.count,
+                    stitches: r.stitches.map(s => s.type)
+                }))
+            };
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `modelo-crochet-3d-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Datos del modelo 3D (.JSON) exportados');
+        }
+
+        function captureScreenshot() {
+            if (!renderer || !scene || !camera) return;
+            renderer.render(scene, camera);
+            const dataURL = renderer.domElement.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = dataURL;
+            a.download = `crochet-3d-render-${Date.now()}.png`;
+            a.click();
+            showToast('Captura 3D guardada como PNG');
+        }
+
+        // Notificaciones visuales (Toasts)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bg = type === 'error' ? 'bg-rose-600' : 'bg-stone-900';
+            const icon = type === 'error' ? 'ph-warning-circle' : 'ph-check-circle';
+
+            toast.className = `${bg} text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-lg flex items-center gap-2 toast-enter`;
+            toast.innerHTML = `<i class="ph-fill ${icon} text-base text-rose-300"></i> <span>${message}</span>`;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // ============================================================================
+        // 8. INICIALIZACIÓN AL CARGAR LA VENTANA
+        // ============================================================================
+        window.onload = function () {
+            initYarnPaletteUI();
+            initThreeJS();
+            loadPreset('sphere');
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
